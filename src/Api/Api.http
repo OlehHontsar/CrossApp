@@ -1,0 +1,52 @@
+@Api_HostAddress = http://localhost:5279
+
+### 1. Отримати початковий список (очікуємо 200 OK)
+GET {{Api_HostAddress}}/api/products
+Accept: application/json
+
+### 2. Створити товар (очікуємо 201 Created)
+# @name createProduct
+POST {{Api_HostAddress}}/api/products
+Content-Type: application/json
+
+{
+  "sku": "sku-101",
+  "name": "Датчик температури",
+  "unit": "шт",
+  "quantity": 15
+}
+
+@createdId = {{createProduct.response.body.$.id}}
+
+### 3. Отримати створений товар за ID (очікуємо 200 OK)
+GET {{Api_HostAddress}}/api/products/{{createdId}}
+Accept: application/json
+
+### 4. Оновити товар (очікуємо 200 OK)
+PUT {{Api_HostAddress}}/api/products/{{createdId}}
+Content-Type: application/json
+
+{
+  "sku": "sku-101",
+  "name": "Датчик температури промисловий",
+  "unit": "шт",
+  "quantity": 25
+}
+
+### 5. Видалити товар (очікуємо 204 No Content)
+DELETE {{Api_HostAddress}}/api/products/{{createdId}}
+
+### 6. Перевірити видалений товар (очікуємо 404 Not Found)
+GET {{Api_HostAddress}}/api/products/{{createdId}}
+Accept: application/json
+
+### 7. Перевірити валідацію при некоректному запиті (очікуємо 400 Bad Request)
+POST {{Api_HostAddress}}/api/products
+Content-Type: application/json
+
+{
+  "sku": "",
+  "name": "",
+  "unit": "",
+  "quantity": -5
+}

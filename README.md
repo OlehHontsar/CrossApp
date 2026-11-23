@@ -223,3 +223,68 @@ dotnet run --project src/Cli -- demo-deferred
 Для перевірки всієї бізнес-логіки, інваріантів та роботи звітів виконайте в терміналі:
 ```bash
 dotnet test
+```
+
+---
+
+## Лабораторна робота № 10: Веб-API (ASP.NET Core), OpenAPI/Scalar, валідація та ProblemDetails
+
+У цій роботі додано HTTP-інтерфейс поверх доменного сховища (`src/Api`), зберігши розділення відповідальностей (SoC) і впровадження залежностей через DI-контейнер.
+
+### 1. Архітектура та налаштування API
+- **Порт та середовище (`src/Api/Properties/launchSettings.json`):** робочий порт **`5279`** (`http://localhost:5279`), режим `Development`.
+- **Dependency Injection (`src/Api/Program.cs`):**
+  - Реєстрація сховища `ICatalogStore` → `InMemoryCatalogStore` як `Singleton` для збереження стану між запитами.
+  - Підключення `AddProblemDetails()` та `UseExceptionHandler()` для стандартизованих відповідей `application/problem+json` без розкриття клієнту внутрішніх stack trace і деталей винятків.
+  - Реєстрація OpenAPI та інтерактивного інтерфейсу **Scalar** у середовищі `Development`.
+- **Ендпоінти та контракти (`ProductEndpoints.cs`, `SaveProductRequest`, `ProductDto`):**
+  - `GET /api/products` — отримання списку товарів (`200 OK`).
+  - `GET /api/products/{id}` — отримання товару за ідентифікатором (`200 OK` або `404 Not Found` у форматі `ProblemDetails`).
+  - `POST /api/products` — створення товару з валідацією полів (`201 Created` + заголовок `Location` або `400 Bad Request` з `errors`).
+  - `PUT /api/products/{id}` — оновлення існуючого товару (`200 OK`, `400 Bad Request` при помилках валідації або `404 Not Found`).
+  - `DELETE /api/products/{id}` — видалення товару (`204 No Content` або `404 Not Found`).
+
+---
+
+### 2. Запуск API та перегляд документації
+
+```bash
+# Запуск Web API (порт 5279, профіль Development)
+dotnet run --project src/Api
+```
+
+У режимі `Development` доступні:
+- **Scalar UI:** `http://localhost:5279/scalar/v1`
+- **OpenAPI специфікація:** `http://localhost:5279/openapi/v1.json`
+
+---
+
+### 3. Приклади перевірки через `curl` (Git Bash)
+> Примітка: у Git Bash на Windows передавайте JSON у кодуванні **UTF-8** (або ASCII) та в одинарних лапках `'...'`, щоб уникнути помилок перекодування символів (`0xD6` / Windows-1251 vs UTF-8).
+
+```bash
+# 1. Список товарів (200 OK)
+curl -i http://localhost:5279/api/products
+
+# 2. Створення товару (201 Created + заголовок Location)
+curl -i -X POST http://localhost:5279/api/products \
+  -H "Content-Type: application/json" \
+  -d '{"sku":"A-100","name":"Cement M400","unit":"bag","quantity":40}'
+
+# 3. Отримання за id (200 OK або 404 Not Found)
+curl -i http://localhost:5279/api/products/55eea769
+
+# 4. Оновлення валідними даними (200 OK)
+curl -i -X PUT http://localhost:5279/api/products/55eea769 \
+  -H "Content-Type: application/json" \
+  -d '{"sku":"A-100","name":"Cement M500","unit":"bag","quantity":50}'
+
+# 5. Перевірка валідації при оновленні — порожня назва (400 Bad Request + errors)
+curl -i -X PUT http://localhost:5279/api/products/55eea769 \
+  -H "Content-Type: application/json" \
+  -d '{"sku":"A-100","name":"","unit":"bag","quantity":50}'
+
+# 6. Видалення (204 No Content) та повторний GET (404 Not Found)
+curl -i -X DELETE http://localhost:5279/api/products/55eea769
+curl -i http://localhost:5279/api/products/55eea769
+```
