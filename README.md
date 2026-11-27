@@ -288,3 +288,46 @@ curl -i -X PUT http://localhost:5279/api/products/55eea769 \
 curl -i -X DELETE http://localhost:5279/api/products/55eea769
 curl -i http://localhost:5279/api/products/55eea769
 ```
+---
+
+## Лабораторна робота № 11: Персистентність даних через EF Core та SQLite
+
+У цій роботі замінено `InMemoryCatalogStore` на персистентне сховище **SQLite** за допомогою **Entity Framework Core** (`src/Infrastructure`). Доменний шар (`src/Core`) залишається незалежним від EF Core, а контракт `ICatalogStore` реалізується в інфраструктурі.
+
+---
+
+### 1. Архітектура та налаштування персистентності
+
+- **Шар інфраструктури (`src/Infrastructure`, `net10.0`):**
+  - Підключено `Microsoft.EntityFrameworkCore.Sqlite` та `Microsoft.EntityFrameworkCore.Design`.
+  - Реалізовано `AppDbContext` і сутності `ProductRow` (`Products`) та `BatchRow` (`Batches`).
+  - У Fluent API налаштовано унікальний індекс на `Sku` (`IX_Products_Sku`) та зв’язок **1:N** (`Products` → `Batches`) із каскадним видаленням (`ON DELETE CASCADE`).
+  - Реалізовано `EfCatalogStore` на базі інтерфейсу `ICatalogStore` із `src/Core`.
+- **Конфігурація та життєвий цикл (`src/Api/appsettings.json`, `src/Api/Program.cs`):**
+  - Рядок підключення `ConnectionStrings:AppDb` читається з конфігурації, а шлях до файлу БД (`src/Api/data/app.db`) будується через `System.IO.Path` (`Path.Combine` / `Path.GetFullPath`) відносно директорії застосунку.
+  - `AppDbContext` та `ICatalogStore` (`EfCatalogStore`) зареєстровано з життєвим циклом `Scoped`.
+  - Міграції застосовуються автоматично на старті через `Database.Migrate()`.
+- **Репозиторій та `.gitignore`:**
+  - Файли БД (`*.db`, `*.db-shm`, `*.db-wal`) додано до `.gitignore`.
+  - Міграції (зокрема `InitialCreate`) зберігаються у репозиторії в `src/Infrastructure/Migrations`.
+
+---
+
+### 2. Команди міграцій, збірки та тестів
+
+```bash
+# 1. Застосувати міграції до бази даних (створює БД, якщо її ще немає)
+dotnet ef database update --project src/Infrastructure --startup-project src/Api
+
+# 2. Переглянути список міграцій
+dotnet ef migrations list --project src/Infrastructure --startup-project src/Api
+
+# 3. Перевірити згенерований SQL-скрипт міграції (схема, 1:N, індекси, каскадне видалення)
+dotnet ef migrations script --project src/Infrastructure --startup-project src/Api --no-build
+
+# 4. Збірка рішення та запуск тестів
+dotnet build
+dotnet test
+
+# 5. Запуск Web API (порт 5279, режим Development)
+dotnet run --project src/Api
